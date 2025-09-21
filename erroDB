@@ -1,0 +1,397 @@
+import tkinter as tk
+from tkinter import ttk, filedialog, messagebox, scrolledtext
+import sqlite3
+import os
+import shutil
+import datetime
+import hashlib
+from PIL import Image, ImageTk
+import mimetypes
+import json
+
+class DatabaseApp:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Advanced Database System")
+        self.root.geometry("1200x800")
+        self.root.configure(bg='black')
+        
+        # Initialize database
+        self.db_path = "advanced_database.db"
+        self.init_database()
+        
+        # Configure green theme
+        self.setup_theme()
+        
+        # Create interface
+        self.create_widgets()
+        
+        # Load initial data
+        self.load_data()
+    
+    def setup_theme(self):
+        self.style = ttk.Style()
+        self.style.configure('Green.TFrame', background='black')
+        self.style.configure('Green.TLabel', background='black', foreground='#00FF00', font=('Courier', 10))
+        self.style.configure('Green.TButton', background='black', foreground='#00FF00', font=('Courier', 10))
+        self.style.configure('Green.TEntry', fieldbackground='black', foreground='#00FF00')
+        self.style.configure('Green.TNotebook', background='black', borderwidth=0)
+        self.style.configure('Green.TNotebook.Tab', background='black', foreground='#00FF00')
+        
+        # Custom colors
+        self.bg_color = 'black'
+        self.fg_color = '#00FF00'
+        self.accent_color = '#00CC00'
+    
+    def init_database(self):
+        self.conn = sqlite3.connect(self.db_path)
+        self.cursor = self.conn.cursor()
+        
+        # Create tables
+        self.cursor.execute('''
+            CREATE TABLE IF NOT EXISTS text_data (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                content TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        
+        self.cursor.execute('''
+            CREATE TABLE IF NOT EXISTS files (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                path TEXT NOT NULL,
+                file_type TEXT NOT NULL,
+                size INTEGER NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        
+        self.cursor.execute('''
+            CREATE TABLE IF NOT EXISTS settings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                key TEXT UNIQUE NOT NULL,
+                value TEXT NOT NULL
+            )
+        ''')
+        
+        self.conn.commit()
+    
+    def create_widgets(self):
+        # Main frame
+        main_frame = ttk.Frame(self.root, style='Green.TFrame')
+        main_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+        
+        # Header with ERROR104
+        header_frame = ttk.Frame(main_frame, style='Green.TFrame')
+        header_frame.pack(fill=tk.X, pady=(0, 20))
+        
+        error_label = tk.Label(header_frame, text="ERROR104", font=('Courier', 24, 'bold'), 
+                              fg='#00FF00', bg='black')
+        error_label.pack(side=tk.LEFT)
+        
+        # Control buttons frame
+        controls_frame = ttk.Frame(main_frame, style='Green.TFrame')
+        controls_frame.pack(fill=tk.X, pady=(0, 20))
+        
+        # Create button
+        create_btn = tk.Button(controls_frame, text="Create New Page", command=self.create_new_page,
+                              bg='black', fg='#00FF00', relief='raised', bd=2,
+                              font=('Courier', 12, 'bold'))
+        create_btn.pack(side=tk.LEFT, padx=(0, 10))
+        
+        # Save button
+        save_btn = tk.Button(controls_frame, text="Save Data", command=self.save_data,
+                            bg='black', fg='#00FF00', relief='raised', bd=2,
+                            font=('Courier', 12, 'bold'))
+        save_btn.pack(side=tk.LEFT, padx=(0, 10))
+        
+        # Switch button
+        switch_btn = tk.Button(controls_frame, text="Switch to File Mode", command=self.toggle_mode,
+                              bg='black', fg='#00FF00', relief='raised', bd=2,
+                              font=('Courier', 12, 'bold'))
+        switch_btn.pack(side=tk.LEFT)
+        
+        # Mode indicator
+        self.mode_var = tk.StringVar(value="Text Mode")
+        mode_label = tk.Label(controls_frame, textvariable=self.mode_var, 
+                             font=('Courier', 10), fg='#00FF00', bg='black')
+        mode_label.pack(side=tk.LEFT, padx=(20, 0))
+        
+        # Notebook for pages
+        self.notebook = ttk.Notebook(main_frame, style='Green.TNotebook')
+        self.notebook.pack(fill=tk.BOTH, expand=True)
+        
+        # Create initial page
+        self.create_text_tab()
+        
+        # Status bar
+        self.status_var = tk.StringVar(value="Ready")
+        status_bar = tk.Label(self.root, textvariable=self.status_var, relief=tk.SUNKEN, 
+                             anchor=tk.W, font=('Courier', 10), fg='#00FF00', bg='black')
+        status_bar.pack(side=tk.BOTTOM, fill=tk.X)
+    
+    def create_text_tab(self, title="New Page", content=""):
+        frame = ttk.Frame(self.notebook, style='Green.TFrame')
+        
+        # Title entry
+        title_frame = ttk.Frame(frame, style='Green.TFrame')
+        title_frame.pack(fill=tk.X, pady=(0, 10))
+        
+        tk.Label(title_frame, text="Title:", bg='black', fg='#00FF00', 
+                font=('Courier', 11)).pack(side=tk.LEFT)
+        
+        title_entry = tk.Entry(title_frame, bg='black', fg='#00FF00', insertbackground='#00FF00',
+                              relief='solid', bd=1, font=('Courier', 11))
+        title_entry.insert(0, title)
+        title_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(10, 0))
+        
+        # Content area
+        content_text = scrolledtext.ScrolledText(frame, bg='black', fg='#00FF00', 
+                                                insertbackground='#00FF00', relief='solid', bd=1,
+                                                font=('Courier', 11))
+        content_text.insert('1.0', content)
+        content_text.pack(fill=tk.BOTH, expand=True)
+        
+        # Add to notebook
+        self.notebook.add(frame, text=title)
+        
+        # Store references
+        if not hasattr(self, 'tabs'):
+            self.tabs = {}
+        
+        tab_id = len(self.notebook.tabs()) - 1
+        self.tabs[tab_id] = {
+            'title_entry': title_entry,
+            'content_text': content_text,
+            'type': 'text'
+        }
+        
+        return frame
+    
+    def create_file_tab(self):
+        frame = ttk.Frame(self.notebook, style='Green.TFrame')
+        
+        # File controls
+        controls_frame = ttk.Frame(frame, style='Green.TFrame')
+        controls_frame.pack(fill=tk.X, pady=(0, 10))
+        
+        add_file_btn = tk.Button(controls_frame, text="Add Files", command=self.add_files,
+                                bg='black', fg='#00FF00', relief='raised', bd=2,
+                                font=('Courier', 11))
+        add_file_btn.pack(side=tk.LEFT, padx=(0, 10))
+        
+        add_folder_btn = tk.Button(controls_frame, text="Add Folder", command=self.add_folder,
+                                  bg='black', fg='#00FF00', relief='raised', bd=2,
+                                  font=('Courier', 11))
+        add_folder_btn.pack(side=tk.LEFT)
+        
+        # File list
+        columns = ('name', 'type', 'size', 'date')
+        tree_frame = ttk.Frame(frame, style='Green.TFrame')
+        tree_frame.pack(fill=tk.BOTH, expand=True)
+        
+        tree = ttk.Treeview(tree_frame, columns=columns, show='headings')
+        
+        # Define headings
+        tree.heading('name', text='Name')
+        tree.heading('type', text='Type')
+        tree.heading('size', text='Size')
+        tree.heading('date', text='Date Added')
+        
+        # Define columns
+        tree.column('name', width=300)
+        tree.column('type', width=100)
+        tree.column('size', width=100)
+        tree.column('date', width=150)
+        
+        # Scrollbar
+        scrollbar = ttk.Scrollbar(tree_frame, orient=tk.VERTICAL, command=tree.yview)
+        tree.configure(yscrollcommand=scrollbar.set)
+        
+        tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        
+        # Add to notebook
+        self.notebook.add(frame, text="File Manager")
+        
+        # Store references
+        tab_id = len(self.notebook.tabs()) - 1
+        self.tabs[tab_id] = {
+            'tree': tree,
+            'type': 'file'
+        }
+        
+        # Load existing files
+        self.load_file_list(tree)
+        
+        return frame
+    
+    def create_new_page(self):
+        self.create_text_tab()
+        self.status_var.set("New page created")
+    
+    def toggle_mode(self):
+        current_text = self.mode_var.get()
+        if current_text == "Text Mode":
+            self.mode_var.set("File Mode")
+            self.create_file_tab()
+            self.status_var.set("Switched to File Mode")
+        else:
+            self.mode_var.set("Text Mode")
+            # Remove file tab if exists
+            for tab_id in list(self.tabs.keys()):
+                if self.tabs[tab_id]['type'] == 'file':
+                    self.notebook.forget(tab_id)
+                    del self.tabs[tab_id]
+            self.status_var.set("Switched to Text Mode")
+    
+    def save_data(self):
+        current_tab = self.notebook.index(self.notebook.select())
+        
+        if current_tab in self.tabs:
+            tab_data = self.tabs[current_tab]
+            
+            if tab_data['type'] == 'text':
+                title = tab_data['title_entry'].get()
+                content = tab_data['content_text'].get('1.0', tk.END)
+                
+                if not title.strip():
+                    messagebox.showerror("Error", "Title cannot be empty")
+                    return
+                
+                try:
+                    self.cursor.execute(
+                        "INSERT INTO text_data (title, content) VALUES (?, ?)",
+                        (title, content)
+                    )
+                    self.conn.commit()
+                    self.status_var.set("Text data saved successfully")
+                    messagebox.showinfo("Success", "Text data saved successfully")
+                except Exception as e:
+                    messagebox.showerror("Error", f"Failed to save data: {str(e)}")
+            
+            elif tab_data['type'] == 'file':
+                self.status_var.set("File data is saved automatically when added")
+    
+    def add_files(self):
+        current_tab = self.notebook.index(self.notebook.select())
+        
+        if current_tab in self.tabs and self.tabs[current_tab]['type'] == 'file':
+            file_paths = filedialog.askopenfilenames(
+                title="Select files to add to database"
+            )
+            
+            if file_paths:
+                for file_path in file_paths:
+                    self.store_file(file_path)
+                
+                self.load_file_list(self.tabs[current_tab]['tree'])
+                self.status_var.set(f"Added {len(file_paths)} files to database")
+    
+    def add_folder(self):
+        current_tab = self.notebook.index(self.notebook.select())
+        
+        if current_tab in self.tabs and self.tabs[current_tab]['type'] == 'file':
+            folder_path = filedialog.askdirectory(
+                title="Select folder to add to database"
+            )
+            
+            if folder_path:
+                file_count = 0
+                for root, dirs, files in os.walk(folder_path):
+                    for file in files:
+                        file_path = os.path.join(root, file)
+                        self.store_file(file_path)
+                        file_count += 1
+                
+                self.load_file_list(self.tabs[current_tab]['tree'])
+                self.status_var.set(f"Added {file_count} files from folder to database")
+    
+    def store_file(self, file_path):
+        try:
+            # Create storage directory if it doesn't exist
+            storage_dir = "database_files"
+            if not os.path.exists(storage_dir):
+                os.makedirs(storage_dir)
+            
+            # Generate unique filename
+            file_name = os.path.basename(file_path)
+            file_ext = os.path.splitext(file_name)[1]
+            base_name = os.path.splitext(file_name)[0]
+            
+            # Hash the original path to create a unique identifier
+            path_hash = hashlib.md5(file_path.encode()).hexdigest()[:8]
+            unique_name = f"{base_name}_{path_hash}{file_ext}"
+            storage_path = os.path.join(storage_dir, unique_name)
+            
+            # Copy file to storage
+            shutil.copy2(file_path, storage_path)
+            
+            # Get file info
+            file_size = os.path.getsize(file_path)
+            file_type = mimetypes.guess_type(file_path)[0] or "unknown"
+            
+            # Store in database
+            self.cursor.execute(
+                "INSERT INTO files (name, path, file_type, size) VALUES (?, ?, ?, ?)",
+                (file_name, storage_path, file_type, file_size)
+            )
+            self.conn.commit()
+            
+        except Exception as e:
+            messagebox.showerror("Error", f"Failed to store file: {str(e)}")
+    
+    def load_file_list(self, tree):
+        # Clear existing items
+        for item in tree.get_children():
+            tree.delete(item)
+        
+        # Get files from database
+        self.cursor.execute("SELECT name, file_type, size, created_at FROM files ORDER BY created_at DESC")
+        files = self.cursor.fetchall()
+        
+        # Add to treeview
+        for file in files:
+            name, file_type, size, date = file
+            
+            # Format size
+            if size < 1024:
+                size_str = f"{size} B"
+            elif size < 1024 * 1024:
+                size_str = f"{size/1024:.1f} KB"
+            elif size < 1024 * 1024 * 1024:
+                size_str = f"{size/(1024*1024):.1f} MB"
+            else:
+                size_str = f"{size/(1024*1024*1024):.1f} GB"
+            
+            # Format date
+            if isinstance(date, str):
+                date_str = date
+            else:
+                date_str = date.strftime("%Y-%m-%d %H:%M")
+            
+            tree.insert('', tk.END, values=(name, file_type, size_str, date_str))
+    
+    def load_data(self):
+        # Load text data
+        self.cursor.execute("SELECT title, content FROM text_data ORDER BY created_at DESC")
+        texts = self.cursor.fetchall()
+        
+        for title, content in texts:
+            self.create_text_tab(title, content)
+        
+        if texts:
+            self.status_var.set(f"Loaded {len(texts)} text entries")
+        else:
+            self.status_var.set("No existing data found")
+
+def main():
+    root = tk.Tk()
+    app = DatabaseApp(root)
+    root.mainloop()
+
+if __name__ == "__main__":
+    main()
